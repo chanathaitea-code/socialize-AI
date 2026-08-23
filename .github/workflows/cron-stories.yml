@@ -1,0 +1,38 @@
+# Les envois programmés sont réveillés toutes les 5 minutes. Cette cadence
+# vivait dans web/vercel.json, mais la formule Hobby de Vercel n'accepte qu'un
+# déclenchement par jour et refuse de construire tout déploiement qui en
+# déclare davantage. Le cron quotidien de la prospection, lui, reste sur Vercel.
+name: Stories programmées
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+# Un appel lent ne doit jamais chevaucher le suivant : la route lit les envois
+# en attente puis les marque publiés, sans verrou. Deux exécutions simultanées
+# publieraient deux fois.
+concurrency:
+  group: cron-stories
+  cancel-in-progress: false
+
+jobs:
+  declencher:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Appeler /api/cron/stories
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Le secret CRON_SECRET n'est pas défini sur le dépôt."
+            exit 1
+          fi
+          code=$(curl -sS -o reponse.json -w '%{http_code}' \
+            --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://socialize-ai.vercel.app/api/cron/stories)
+          echo "HTTP $code"
+          cat reponse.json
+          echo
+          test "$code" = "200"
