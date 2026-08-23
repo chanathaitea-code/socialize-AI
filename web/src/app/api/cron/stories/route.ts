@@ -154,6 +154,19 @@ export async function GET(req: NextRequest) {
       journal.push(`${job.id} : en attente, tout est en pause`);
       continue;
     }
+    // Prise de l'envoi : l'update ne passe que si le statut est encore
+    // « scheduled », et Postgres ne laisse qu'un seul appel gagner. Sans cela,
+    // deux exécutions simultanées publieraient deux fois, sans retour possible.
+    const { data: pris } = await supabase
+      .from("story_jobs")
+      .update({ status: "publishing", claimed_at: new Date().toISOString() })
+      .eq("id", job.id)
+      .eq("status", "scheduled")
+      .select("id");
+    if (!pris?.length) {
+      journal.push(`${job.id} : déjà pris par un autre passage`);
+      continue;
+    }
     try {
       const legende = job.caption ?? "";
       const resultats =
@@ -195,6 +208,17 @@ export async function GET(req: NextRequest) {
         .eq("id", job.id);
       journal.push(`${job.id} : erreur`);
     }
+  }
+
+  // Un envoi resté « en cours » n'est jamais repris tout seul : on ne sait pas
+  // s'il a publié avant que le processus meure. On le signale, un humain tranche.
+  const { data: bloques } = await supabase
+    .from("story_jobs")
+    .select("id")
+    .eq("status", "publishing")
+    .lte("claimed_at", new Date(Date.now() - 10 * 60_000).toISOString());
+  for (const b of bloques ?? []) {
+    journal.push(`${b.id} : bloqué en cours d'envoi, à vérifier à la main`);
   }
 
   // 3. Statistiques des publications récentes
