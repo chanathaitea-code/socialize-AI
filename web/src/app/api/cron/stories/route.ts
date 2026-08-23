@@ -4,6 +4,7 @@ import { iso, mondayOf } from "@/lib/semaine";
 import { publierLaStory } from "@/lib/publish";
 import { rafraichirMesures } from "@/lib/insights";
 import { publierMedia } from "@/lib/publier-media";
+import { acheverReelInstagram, demarrerReel } from "@/lib/publier-reel";
 import { dechiffrer } from "@/lib/crypto";
 import { publierLaJournee } from "@/lib/publier-jour";
 import { construireRapport, premierDuMois } from "@/lib/rapport";
@@ -169,6 +170,44 @@ export async function GET(req: NextRequest) {
     }
     try {
       const legende = job.caption ?? "";
+
+      // Un Reel ne se publie pas d'un trait : Instagram rend un conteneur qu'il
+      // faut laisser mûrir, et la fonction est coupée à soixante secondes. On
+      // note le conteneur et on rend la main ; un passage suivant publiera.
+      if (job.kind === "reel" && job.media_path) {
+        const { resultats, conteneurInstagram } = await demarrerReel(supabase, {
+          brandId: job.brand_id,
+          mediaPath: job.media_path,
+          legende,
+          cibles: job.targets ?? [],
+        });
+        const rates = resultats.filter((r) => r.status === "failed");
+        const message = rates.length ? rates.map((e) => `${e.platform} : ${e.error}`).join(" · ") : null;
+        if (conteneurInstagram) {
+          await supabase
+            .from("story_jobs")
+            .update({
+              status: "preparing",
+              ig_container_id: conteneurInstagram,
+              prepared_at: new Date().toISOString(),
+              error: message,
+            })
+            .eq("id", job.id);
+          journal.push(`${job.id} : Reel confié à Instagram, préparation en cours`);
+          continue;
+        }
+        await supabase
+          .from("story_jobs")
+          .update({
+            status: rates.length ? "failed" : "published",
+            error: message,
+            done_at: new Date().toISOString(),
+          })
+          .eq("id", job.id);
+        journal.push(`${job.id} : Reel ${rates.length ? "en échec" : "publié"}`);
+        continue;
+      }
+
       const resultats =
         job.kind === "photo" && job.media_path
           ? await publierMedia(supabase, {
@@ -207,6 +246,60 @@ export async function GET(req: NextRequest) {
         })
         .eq("id", job.id);
       journal.push(`${job.id} : erreur`);
+    }
+  }
+
+  // Reels dont le conteneur mûrissait chez Instagram : prêt, on publie ; pas
+  // encore, on repose l'envoi et le passage suivant reviendra.
+  const { data: enPreparation } = await supabase
+    .from("story_jobs")
+    .select("*")
+    .eq("status", "preparing")
+    .not("ig_container_id", "is", null)
+    .limit(5);
+
+  for (const job of enPreparation ?? []) {
+    const { data: repris } = await supabase
+      .from("story_jobs")
+      .update({ status: "publishing", claimed_at: new Date().toISOString() })
+      .eq("id", job.id)
+      .eq("status", "preparing")
+      .select("id");
+    if (!repris?.length) continue;
+
+    try {
+      const { fini, resultat } = await acheverReelInstagram(supabase, {
+        brandId: job.brand_id,
+        mediaPath: job.media_path,
+        legende: job.caption ?? "",
+        conteneurId: job.ig_container_id,
+        depuis: new Date(job.prepared_at ?? job.run_at),
+      });
+      if (!fini) {
+        await supabase.from("story_jobs").update({ status: "preparing" }).eq("id", job.id);
+        journal.push(`${job.id} : Reel encore en préparation`);
+        continue;
+      }
+      const echoue = resultat?.status === "failed";
+      await supabase
+        .from("story_jobs")
+        .update({
+          status: echoue ? "failed" : "published",
+          error: [job.error, resultat?.error].filter(Boolean).join(" · ") || null,
+          done_at: new Date().toISOString(),
+        })
+        .eq("id", job.id);
+      journal.push(`${job.id} : Reel ${echoue ? "en échec" : "publié"}`);
+    } catch (e) {
+      await supabase
+        .from("story_jobs")
+        .update({
+          status: "failed",
+          error: e instanceof Error ? e.message : "échec",
+          done_at: new Date().toISOString(),
+        })
+        .eq("id", job.id);
+      journal.push(`${job.id} : Reel en erreur`);
     }
   }
 

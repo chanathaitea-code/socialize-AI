@@ -7,6 +7,8 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 const LARGEUR_MAX = 1080;
 const HAUTEUR_MAX = 1920;
 const POIDS_GARDE = 2_500_000;
+// Au-delà, le stockage refuse le fichier : mieux vaut le dire avant l'envoi.
+const POIDS_MAX = 50 * 1024 * 1024;
 
 /**
  * Prépare le visuel importé sans le dénaturer : s'il est déjà à la bonne
@@ -14,6 +16,12 @@ const POIDS_GARDE = 2_500_000;
  * garder les textes nets, le reste devient un JPEG de bonne qualité.
  */
 async function preparer(file: File): Promise<{ blob: Blob; ext: string }> {
+  // Une vidéo part telle quelle : la redimensionner dans un canvas la
+  // détruirait, et un ré-encodage côté navigateur n'a pas sa place ici.
+  if (file.type.startsWith("video/")) {
+    const ext = (file.name.split(".").pop() ?? "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
+    return { blob: file, ext };
+  }
   try {
     const bitmap = await createImageBitmap(file);
     const ratio = Math.min(1, LARGEUR_MAX / bitmap.width, HAUTEUR_MAX / bitmap.height);
@@ -57,6 +65,7 @@ export default function Importeur({
 }) {
   const [chemin, setChemin] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [video, setVideo] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -64,6 +73,12 @@ export default function Importeur({
     const file = e.target.files?.[0];
     if (!file) return;
     setErreur(null);
+    if (file.size > POIDS_MAX) {
+      setErreur(`Fichier trop lourd (${Math.round(file.size / 1024 / 1024)} Mo). La limite est de 50 Mo.`);
+      e.target.value = "";
+      return;
+    }
+    setVideo(file.type.startsWith("video/"));
     setEnvoi(true);
     try {
       const supabase = supabaseBrowser();
@@ -89,8 +104,9 @@ export default function Importeur({
         <div className="text-sm">
           <span className="block font-semibold text-[#12211c] mb-1">Votre visuel</span>
           <p className="text-xs text-gray-500 mb-3">
-            Une image fabriquée où vous voulez — Canva, une IA, un graphiste — publiée telle quelle, sans
-            retouche ni habillage. Le format idéal est 1080×1920 pour une story.
+            Une image ou une vidéo fabriquée où vous voulez — Canva, une IA, un monteur — publiée telle
+            quelle, sans retouche ni habillage. Le format idéal est 1080×1920, et une vidéo part en Reel.
+            Cinquante mégaoctets au maximum.
           </p>
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <span
@@ -98,9 +114,15 @@ export default function Importeur({
                 envoi ? "bg-gray-400" : "bg-[#0f6b53] hover:opacity-90"
               }`}
             >
-              {envoi ? "Envoi…" : chemin ? "Changer d'image" : "Choisir l'image"}
+              {envoi ? "Envoi…" : chemin ? "Changer de fichier" : "Choisir une image ou une vidéo"}
             </span>
-            <input type="file" accept="image/*" className="hidden" disabled={envoi} onChange={envoyer} />
+            <input
+              type="file"
+              accept="image/*,video/*"
+              className="hidden"
+              disabled={envoi}
+              onChange={envoyer}
+            />
           </label>
           {erreur && (
             <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mt-2">
@@ -124,14 +146,21 @@ export default function Importeur({
             </label>
 
             <div className="flex gap-4 items-center flex-wrap text-sm">
-              <select
-                name="format"
-                defaultValue="story"
-                className="border border-gray-300 rounded-lg px-2 py-1.5 bg-white"
-              >
-                <option value="story">En story</option>
-                <option value="post">Dans le fil</option>
-              </select>
+              {video ? (
+                <>
+                  <input type="hidden" name="format" value="reel" />
+                  <span className="rounded-lg px-2 py-1.5 bg-[#e5f2ee] text-[#0f6b53] font-semibold">En Reel</span>
+                </>
+              ) : (
+                <select
+                  name="format"
+                  defaultValue="story"
+                  className="border border-gray-300 rounded-lg px-2 py-1.5 bg-white"
+                >
+                  <option value="story">En story</option>
+                  <option value="post">Dans le fil</option>
+                </select>
+              )}
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" name="instagram" defaultChecked className="w-4 h-4 accent-[#0f6b53]" />
                 Instagram
@@ -148,7 +177,7 @@ export default function Importeur({
                 value="maintenant"
                 className="bg-[#0f6b53] text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90"
               >
-                Publier tout de suite
+                {video ? "Envoyer maintenant" : "Publier tout de suite"}
               </button>
               <span className="text-sm text-gray-400">ou</span>
               <input
@@ -166,7 +195,9 @@ export default function Importeur({
               </button>
             </div>
             <p className="text-[11px] text-gray-400">
-              Un envoi programmé reste annulable depuis le Journal jusqu&apos;à l&apos;heure choisie.
+              {video
+                ? "Instagram doit préparer la vidéo avant de la publier : un Reel ne part jamais dans la seconde, comptez quelques minutes. Suivez-le depuis le Journal."
+                : "Un envoi programmé reste annulable depuis le Journal jusqu'à l'heure choisie."}
             </p>
           </form>
         )}
@@ -174,16 +205,18 @@ export default function Importeur({
 
       <div className="bg-white border border-gray-200 rounded-xl p-4 md:sticky md:top-4">
         <span className="text-[11px] font-bold uppercase tracking-wide text-gray-500">Aperçu</span>
-        {url ? (
+        {url && video ? (
+          <video src={url} controls playsInline className="w-full rounded-lg border border-gray-200 mt-3" />
+        ) : url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="Votre visuel importé" className="w-full rounded-lg border border-gray-200 mt-3" />
         ) : (
           <div className="mt-3 aspect-[9/16] rounded-lg border-2 border-dashed border-gray-200 grid place-items-center text-xs text-gray-400 px-6 text-center">
-            Votre image apparaîtra ici, exactement comme elle partira.
+            Votre image ou votre vidéo apparaîtra ici, exactement comme elle partira.
           </div>
         )}
         <p className="text-[11px] text-gray-400 mt-3 leading-relaxed">
-          L&apos;image est publiée telle quelle : vérifiez la date, les prix et l&apos;orthographe avant d&apos;envoyer.
+          Le fichier est publié tel quel : vérifiez la date, les prix et l&apos;orthographe avant d&apos;envoyer.
         </p>
       </div>
     </div>
