@@ -58,7 +58,7 @@ export default async function JournalPage({
   const { data: jobsData } = await supabase
     .from("story_jobs")
     .select("id, run_at, monday, origin, status, targets, error, kind, format, caption, media_path")
-    .eq("status", "scheduled")
+    .in("status", ["scheduled", "publishing"])
     .order("run_at");
   const jobs = (jobsData ?? []) as Job[];
 
@@ -260,8 +260,12 @@ export default async function JournalPage({
                       className="w-11 h-11 object-cover rounded-lg border border-amber-200"
                     />
                   )}
-                  <span className="text-[10px] font-bold uppercase rounded px-2 py-1 bg-amber-100 text-amber-800">
-                    {j.origin === "hebdo" ? "automatique" : "programmé"}
+                  <span
+                    className={`text-[10px] font-bold uppercase rounded px-2 py-1 ${
+                      j.status === "publishing" ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {j.status === "publishing" ? "en cours" : j.origin === "hebdo" ? "automatique" : "programmé"}
                   </span>
                   <div className="min-w-0 flex-1 text-sm">
                     <div className="font-semibold text-[#12211c]">Départ {quand(j.run_at)}</div>
@@ -273,12 +277,16 @@ export default async function JournalPage({
                     </div>
                     {j.caption && <div className="text-xs text-gray-400 mt-1 line-clamp-2">{j.caption}</div>}
                   </div>
-                  <form action={annulerEnvoi}>
-                    <input type="hidden" name="id" value={j.id} />
-                    <button className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 text-gray-600 hover:border-red-400 hover:text-red-600">
-                      Annuler
-                    </button>
-                  </form>
+                  {j.status === "publishing" ? (
+                    <span className="text-xs text-gray-400">Envoi commencé, trop tard pour annuler</span>
+                  ) : (
+                    <form action={annulerEnvoi}>
+                      <input type="hidden" name="id" value={j.id} />
+                      <button className="text-sm border border-gray-300 rounded-lg px-3 py-1.5 text-gray-600 hover:border-red-400 hover:text-red-600">
+                        Annuler
+                      </button>
+                    </form>
+                  )}
                 </div>
               ))}
             </div>
