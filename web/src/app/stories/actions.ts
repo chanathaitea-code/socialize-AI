@@ -26,7 +26,7 @@ export async function publierImport(formData: FormData) {
   ].filter(Boolean) as string[];
 
   const retour = (p: string) => redirect(`/stories?g=import&${p}`);
-  if (!chemin) retour("err=Choisissez%20d%27abord%20une%20image");
+  if (!chemin) retour("err=Choisissez%20d%27abord%20un%20fichier");
   if (!cibles.length) retour("err=Choisissez%20au%20moins%20un%20r%C3%A9seau");
 
   const supabase = await supabaseServer();
@@ -39,10 +39,16 @@ export async function publierImport(formData: FormData) {
   const brandId = brands?.[0]?.id as string | undefined;
   if (!brandId) retour("err=Marque%20introuvable");
   // On ne publie que ce qui appartient bien à la marque.
-  if (!chemin.startsWith(`${brandId}/`)) retour("err=Image%20introuvable");
+  if (!chemin.startsWith(`${brandId}/`)) retour("err=Fichier%20introuvable");
+
+  // Un Reel n'est jamais publié dans la foulée : Instagram prépare la vidéo
+  // bien au-delà des soixante secondes d'une fonction. Il part donc toujours
+  // par le planificateur, avec une échéance immédiate quand on veut l'envoyer
+  // maintenant — le passage suivant s'en charge, en deux temps.
+  const estReel = format === "reel";
 
   try {
-    if (mode === "maintenant") {
+    if (mode === "maintenant" && !estReel) {
       const resultats = await publierMedia(supabase, {
         brandId: brandId!,
         mediaPath: chemin,
@@ -56,13 +62,14 @@ export async function publierImport(formData: FormData) {
       retour(`ok=${encodeURIComponent(`Publiée sur ${resultats.map((r) => r.platform).join(" et ")}`)}`);
     }
 
-    const depart = quand ? depuisSaisieParis(quand) : new Date(Date.now() + 10 * 60_000);
+    const depart =
+      mode === "maintenant" ? new Date() : quand ? depuisSaisieParis(quand) : new Date(Date.now() + 10 * 60_000);
     if (Number.isNaN(depart.getTime())) retour("err=Date%20invalide");
     const { error } = await supabase.from("story_jobs").insert({
       brand_id: brandId,
       run_at: depart.toISOString(),
       monday: iso(mondayOf(0)),
-      kind: "photo",
+      kind: estReel ? "reel" : "photo",
       format,
       media_path: chemin,
       caption: legende,
@@ -71,6 +78,13 @@ export async function publierImport(formData: FormData) {
     });
     if (error) retour(`err=${encodeURIComponent(error.message)}`);
     revalidatePath("/journal");
+    if (mode === "maintenant") {
+      retour(
+        `ok=${encodeURIComponent(
+          "Reel confié au planificateur : Instagram doit d'abord préparer la vidéo, le départ suit dans les minutes qui viennent. Suivez-le depuis le Journal."
+        )}`
+      );
+    }
     retour(
       `ok=${encodeURIComponent(
         `Programmée le ${depart.toLocaleString("fr-FR", {

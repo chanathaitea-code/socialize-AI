@@ -153,3 +153,99 @@ export async function publierPhotoFacebook(pageId: string, jetonPage: string, im
   });
   return r.post_id ?? r.id;
 }
+
+/**
+ * Un Reel Instagram part en deux temps. Ici le premier : on dépose la vidéo,
+ * Meta répond par un conteneur qu'il faut laisser mûrir. Rien n'est publié.
+ * `partagerAuFil` fait aussi apparaître le Reel dans le fil du compte.
+ */
+export async function creerConteneurReelInstagram(
+  igUserId: string,
+  jetonPage: string,
+  videoUrl: string,
+  legende: string,
+  partagerAuFil = true
+): Promise<string> {
+  const conteneur = await graphPost<{ id: string }>(`${igUserId}/media`, {
+    media_type: "REELS",
+    video_url: videoUrl,
+    caption: legende,
+    share_to_feed: partagerAuFil ? "true" : "false",
+    access_token: jetonPage,
+  });
+  return conteneur.id;
+}
+
+export type EtatConteneur = { pret: boolean; echec?: string };
+
+/**
+ * Où en est la préparation d'un conteneur. On ne bloque pas en attendant :
+ * la fonction serverless est coupée à soixante secondes, et une vidéo peut
+ * demander plusieurs minutes. Le passage suivant du planificateur reviendra.
+ */
+export async function etatConteneur(conteneurId: string, jeton: string): Promise<EtatConteneur> {
+  const r = await graph<{ status_code?: string; status?: string }>(conteneurId, {
+    fields: "status_code,status",
+    access_token: jeton,
+  });
+  if (r.status_code === "FINISHED") return { pret: true };
+  if (r.status_code === "ERROR" || r.status_code === "EXPIRED") {
+    return { pret: false, echec: r.status ?? r.status_code };
+  }
+  return { pret: false };
+}
+
+/** Second temps : le conteneur est prêt, on le publie. */
+export async function publierConteneurInstagram(
+  igUserId: string,
+  jetonPage: string,
+  conteneurId: string
+): Promise<string> {
+  const publie = await graphPost<{ id: string }>(`${igUserId}/media_publish`, {
+    creation_id: conteneurId,
+    access_token: jetonPage,
+  });
+  return publie.id;
+}
+
+/**
+ * Un Reel Facebook ne passe pas par /photos ni par un conteneur : c'est une
+ * session d'envoi en trois étapes. On profite de ce que la vidéo est déjà
+ * accessible publiquement pour laisser Facebook aller la chercher lui-même
+ * (en-tête `file_url`), plutôt que de faire transiter le fichier par nous.
+ * La finalisation rend la main tout de suite, l'encodage se poursuit chez eux.
+ */
+export async function publierReelFacebook(
+  pageId: string,
+  jetonPage: string,
+  videoUrl: string,
+  description: string
+): Promise<string> {
+  const debut = await graphPost<{ video_id: string; upload_url: string }>(`${pageId}/video_reels`, {
+    upload_phase: "start",
+    access_token: jetonPage,
+  });
+
+  const envoi = await fetch(debut.upload_url, {
+    method: "POST",
+    headers: {
+      Authorization: `OAuth ${jetonPage}`,
+      file_url: videoUrl,
+    },
+    cache: "no-store",
+  });
+  const retour = await envoi.json().catch(() => ({}));
+  if (!envoi.ok || retour?.error || retour?.success === false) {
+    throw new Error(retour?.error?.message ?? `Facebook n'a pas pu récupérer la vidéo (${envoi.status})`);
+  }
+
+  await graphPost<{ success?: boolean }>(`${pageId}/video_reels`, {
+    upload_phase: "finish",
+    video_id: debut.video_id,
+    video_state: "PUBLISHED",
+    description,
+    access_token: jetonPage,
+  });
+
+  return debut.video_id;
+}
