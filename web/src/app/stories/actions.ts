@@ -11,6 +11,86 @@ import { gabaritElement, legendeGabarit, type Gabarit } from "@/lib/gabarits";
 import { publierMedia } from "@/lib/publier-media";
 
 /**
+ * Un visuel importé part sans passer par la fabrique d'images : il est déjà
+ * au stockage, on le publie tel quel — tout de suite ou à l'heure dite.
+ */
+export async function publierImport(formData: FormData) {
+  const chemin = String(formData.get("chemin") ?? "");
+  const legende = ((formData.get("legende") as string) ?? "").trim();
+  const format = String(formData.get("format") ?? "story");
+  const mode = String(formData.get("mode") ?? "maintenant");
+  const quand = String(formData.get("quand") ?? "");
+  const cibles = [
+    formData.get("instagram") === "on" ? "instagram" : null,
+    formData.get("facebook") === "on" ? "facebook" : null,
+  ].filter(Boolean) as string[];
+
+  const retour = (p: string) => redirect(`/stories?g=import&${p}`);
+  if (!chemin) retour("err=Choisissez%20d%27abord%20une%20image");
+  if (!cibles.length) retour("err=Choisissez%20au%20moins%20un%20r%C3%A9seau");
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: brands } = await supabase.from("brands").select("id").limit(1);
+  const brandId = brands?.[0]?.id as string | undefined;
+  if (!brandId) retour("err=Marque%20introuvable");
+  // On ne publie que ce qui appartient bien à la marque.
+  if (!chemin.startsWith(`${brandId}/`)) retour("err=Image%20introuvable");
+
+  try {
+    if (mode === "maintenant") {
+      const resultats = await publierMedia(supabase, {
+        brandId: brandId!,
+        mediaPath: chemin,
+        legende,
+        cibles,
+        format,
+      });
+      revalidatePath("/journal");
+      const echecs = resultats.filter((r) => r.status === "failed");
+      if (echecs.length) retour(`err=${encodeURIComponent(echecs.map((e) => `${e.platform} : ${e.error}`).join(" · "))}`);
+      retour(`ok=${encodeURIComponent(`Publiée sur ${resultats.map((r) => r.platform).join(" et ")}`)}`);
+    }
+
+    const depart = quand ? depuisSaisieParis(quand) : new Date(Date.now() + 10 * 60_000);
+    if (Number.isNaN(depart.getTime())) retour("err=Date%20invalide");
+    const { error } = await supabase.from("story_jobs").insert({
+      brand_id: brandId,
+      run_at: depart.toISOString(),
+      monday: iso(mondayOf(0)),
+      kind: "photo",
+      format,
+      media_path: chemin,
+      caption: legende,
+      targets: cibles,
+      origin: "import",
+    });
+    if (error) retour(`err=${encodeURIComponent(error.message)}`);
+    revalidatePath("/journal");
+    retour(
+      `ok=${encodeURIComponent(
+        `Programmée le ${depart.toLocaleString("fr-FR", {
+          timeZone: "Europe/Paris",
+          day: "numeric",
+          month: "long",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}, annulable depuis le Journal`
+      )}`
+    );
+  } catch (e) {
+    if (e && typeof e === "object" && "digest" in e && String((e as { digest?: string }).digest).startsWith("NEXT_REDIRECT")) {
+      throw e;
+    }
+    retour(`err=${encodeURIComponent(e instanceof Error ? e.message : "publication impossible")}`);
+  }
+}
+
+/**
  * Une story de gabarit part comme n'importe quelle photo : on fabrique l'image,
  * on la dépose au stockage, puis on la publie tout de suite ou à l'heure dite.
  */

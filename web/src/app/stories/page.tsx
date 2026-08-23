@@ -6,7 +6,8 @@ import { versSaisieParis } from "@/lib/semaine";
 import { GABARITS, type Gabarit } from "@/lib/gabarits";
 import Nav from "../nav";
 import Formulaire from "./formulaire";
-import { publierGabarit } from "./actions";
+import Importeur from "./importeur";
+import { publierGabarit, publierImport } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,6 +40,7 @@ export default async function StoriesPage({
   }>;
 }) {
   const { g, err, ok, ...pre } = await searchParams;
+  const enImport = g === "import";
   const gabarit = (ORDRE.includes(g as Gabarit) ? g : "plat") as Gabarit;
 
   const supabase = await supabaseServer();
@@ -47,7 +49,7 @@ export default async function StoriesPage({
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [{ data: medias }, { data: produits }, { data: slots }] = await Promise.all([
+  const [{ data: medias }, { data: produits }, { data: slots }, { data: brands }] = await Promise.all([
     supabase
       .from("media_assets")
       .select("storage_path")
@@ -61,7 +63,9 @@ export default async function StoriesPage({
       .eq("day", aujourdhuiParis())
       .neq("status", "cancelled")
       .order("service"),
+    supabase.from("brands").select("id").limit(1),
   ]);
+  const brandId = brands?.[0]?.id as string | undefined;
 
   const photos = (medias ?? []).map((m) => ({
     chemin: m.storage_path as string,
@@ -89,7 +93,7 @@ export default async function StoriesPage({
         <h2 className="text-xl font-bold text-[#12211c]">Stories</h2>
         <p className="text-sm text-gray-500 mt-1">
           Vos emplacements ne sont pas votre seul sujet. Quatre modèles pour parler d&apos;autre chose, aux couleurs de
-          la marque, prêts à partir en une minute.
+          la marque — et si votre visuel existe déjà, importez-le tel quel.
         </p>
 
         <div className="flex gap-2 mt-4 flex-wrap text-sm">
@@ -98,12 +102,22 @@ export default async function StoriesPage({
               key={cle}
               href={`/stories?g=${cle}`}
               className={`rounded-lg px-3 py-1.5 border ${
-                cle === gabarit ? "bg-[#0f6b53] text-white border-[#0f6b53]" : "bg-white border-gray-300 text-gray-600"
+                cle === gabarit && !enImport
+                  ? "bg-[#0f6b53] text-white border-[#0f6b53]"
+                  : "bg-white border-gray-300 text-gray-600"
               }`}
             >
               {GABARITS[cle].nom}
             </Link>
           ))}
+          <Link
+            href="/stories?g=import"
+            className={`rounded-lg px-3 py-1.5 border ${
+              enImport ? "bg-[#0f6b53] text-white border-[#0f6b53]" : "bg-white border-gray-300 text-gray-600"
+            }`}
+          >
+            Votre visuel
+          </Link>
           <Link
             href="/semaine"
             className="rounded-lg px-3 py-1.5 border bg-white border-gray-300 text-gray-400 hover:text-[#0f6b53]"
@@ -112,7 +126,11 @@ export default async function StoriesPage({
           </Link>
         </div>
 
-        <p className="text-xs text-gray-400 mt-3">{GABARITS[gabarit].quoi}</p>
+        <p className="text-xs text-gray-400 mt-3">
+          {enImport
+            ? "Une image déjà prête, importée telle quelle et publiée sans aucune retouche."
+            : GABARITS[gabarit].quoi}
+        </p>
 
         {err && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -125,21 +143,26 @@ export default async function StoriesPage({
           </div>
         )}
 
-        <Formulaire
-          key={`${gabarit}-${pre.titre ?? ""}${pre.texte ?? ""}`}
-          gabarit={gabarit}
-          initial={pre}
-          photos={photos}
-          plats={plats}
-          lieuDuJour={lieuDuJour}
-          themes={themes}
-          defautQuand={defautQuand}
-          publier={publierGabarit}
-        />
+        {enImport && brandId ? (
+          <Importeur brandId={brandId} defautQuand={defautQuand} publier={publierImport} />
+        ) : (
+          <Formulaire
+            key={`${gabarit}-${pre.titre ?? ""}${pre.texte ?? ""}`}
+            gabarit={gabarit}
+            initial={pre}
+            photos={photos}
+            plats={plats}
+            lieuDuJour={lieuDuJour}
+            themes={themes}
+            defautQuand={defautQuand}
+            publier={publierGabarit}
+          />
+        )}
 
         <p className="text-xs text-gray-400 mt-6">
-          Les prix proposés viennent de votre carte : si vous en tapez un autre, c&apos;est celui-là qui sera publié.
-          Rien ne part sans que vous cliquiez.
+          {enImport
+            ? "Rien ne part sans que vous cliquiez, et un envoi programmé s'annule depuis le Journal."
+            : "Les prix proposés viennent de votre carte : si vous en tapez un autre, c'est celui-là qui sera publié. Rien ne part sans que vous cliquiez."}
         </p>
       </div>
     </main>
