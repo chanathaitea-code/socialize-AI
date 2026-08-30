@@ -55,6 +55,7 @@ export async function GET(req: NextRequest) {
       texte: sp.get("texte") ?? undefined,
       auteur: sp.get("auteur") ?? undefined,
       lieu: sp.get("lieu") ?? undefined,
+      enseigne: sp.get("enseigne") ?? undefined,
       photoUrl,
       menuPlats,
     };

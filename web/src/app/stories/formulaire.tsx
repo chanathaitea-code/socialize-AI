@@ -11,7 +11,7 @@ const LIBELLE: Record<string, Record<string, string>> = {
   avis: { texte: "L’avis, mot pour mot", auteur: "Signé (prénom, ou « un client »)" },
   coulisses: { titre: "Titre", sous: "Ce qu’on voit sur la photo" },
   rebours: { titre: "Le gros texte", sous: "La précision en dessous", lieu: "Où et à quelle heure" },
-  menu: { titre: "Titre du menu", sous: "La semaine, le lieu, une précision" },
+  menu: { enseigne: "Nom affiché sur le bandeau (vide = nom de la marque)", titre: "Titre du menu", sous: "La semaine, le lieu, une précision" },
 };
 
 const EXEMPLE: Record<string, Record<string, string>> = {
@@ -19,7 +19,7 @@ const EXEMPLE: Record<string, Record<string, string>> = {
   avis: { texte: "Le meilleur pad thaï que j'ai mangé en région parisienne, et l'accueil est adorable.", auteur: "Julie, Montigny" },
   coulisses: { titre: "6h du matin", sous: "On découpe, on marine, on prépare les sauces avant l'ouverture." },
   rebours: { titre: "DANS 1H", sous: "Le camion ouvre", lieu: "Place des Nymphes · 11h30-14h" },
-  menu: { titre: "Menu de la semaine", sous: "Du 1er au 5 septembre · Place des Nymphes" },
+  menu: { enseigne: "Cheffe Nokky", titre: "Menu de la semaine", sous: "Du 1er au 5 septembre · Place des Nymphes" },
 };
 
 export default function Formulaire({
@@ -46,6 +46,7 @@ export default function Formulaire({
   const def = EXEMPLE[gabarit] ?? {};
   // Les champs peuvent arriver pré-remplis depuis le calendrier éditorial.
   const [champs, setChamps] = useState<Record<string, string>>({
+    enseigne: initial?.enseigne ?? "",
     titre: initial?.titre ?? "",
     sous: initial?.sous ?? "",
     prix: initial?.prix ?? "",

@@ -45,7 +45,7 @@ export const GABARITS: Record<
   menu: {
     nom: "Menu de la semaine",
     quoi: "Cochez vos plats : le menu se redessine entier au format story, comme une ardoise. Une photo choisie devient le fond.",
-    champs: ["titre", "sous", "photo"],
+    champs: ["enseigne", "titre", "sous", "photo"],
     conseil: "Un menu court se lit mieux : six à huit plats maximum, les autres attendront la semaine prochaine.",
   },
 };
@@ -59,6 +59,8 @@ export type ChampsGabarit = {
   auteur?: string;
   lieu?: string;
   photoUrl?: string | null;
+  /** Menu de la semaine : le nom affiché sur le bandeau (vide = nom de la marque). */
+  enseigne?: string;
   /** Menu de la semaine : les plats cochés dans la carte. */
   menuPlats?: { nom: string; prix: string }[];
 };
@@ -360,7 +362,7 @@ function menuElement(theme: Theme, c: ChampsGabarit) {
               border: "3px solid rgba(255,255,255,0.35)",
             }}
           >
-            {(ident(c).nom || "Menu").toUpperCase()}
+            {(c.enseigne || ident(c).nom || "Menu").toUpperCase()}
           </div>
           <div
             style={{

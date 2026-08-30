@@ -165,6 +165,7 @@ export async function publierGabarit(formData: FormData) {
     texte: (formData.get("texte") as string) || undefined,
     auteur: (formData.get("auteur") as string) || undefined,
     lieu: (formData.get("lieu") as string) || undefined,
+    enseigne: (formData.get("enseigne") as string) || undefined,
     menuPlats,
   };
 
