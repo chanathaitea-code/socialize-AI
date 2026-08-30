@@ -30,6 +30,7 @@ export default function Formulaire({
   themes,
   defautQuand,
   publier,
+  ajouterPlat,
   initial,
 }: {
   gabarit: Gabarit;
@@ -39,6 +40,7 @@ export default function Formulaire({
   themes: { cle: string; nom: string }[];
   defautQuand: string;
   publier: (fd: FormData) => void;
+  ajouterPlat?: (fd: FormData) => void;
   initial?: Record<string, string | undefined>;
 }) {
   const def = EXEMPLE[gabarit] ?? {};
@@ -80,6 +82,27 @@ export default function Formulaire({
 
   return (
     <div className="mt-6 grid md:grid-cols-[1fr_320px] gap-6 items-start">
+      <div className="grid gap-4">
+      {gabarit === "menu" && ajouterPlat && (
+        <form action={ajouterPlat} className="bg-white border border-gray-200 rounded-xl p-4 text-sm">
+          <span className="block font-semibold text-[#12211c] mb-1">Un plat manque ? Ajoutez-le à votre carte</span>
+          <p className="text-xs text-gray-500 mb-2">
+            Il est enregistré pour de bon — même carte que l&apos;écran Ma marque — et restera cochable toutes les
+            semaines. Ajoutez vos plats avant de cocher : la sélection repart de zéro à chaque ajout.
+          </p>
+          <div className="flex gap-2 flex-wrap">
+            <input
+              name="nouveau_nom"
+              placeholder="Panang Poulet Curry Coco"
+              className="flex-1 min-w-40 border border-gray-300 rounded-lg px-3 py-2"
+            />
+            <input name="nouveau_prix" placeholder="13" className="w-24 border border-gray-300 rounded-lg px-3 py-2" />
+            <button className="bg-[#0f6b53] text-white rounded-lg px-4 py-2 font-semibold hover:opacity-90">
+              Ajouter
+            </button>
+          </div>
+        </form>
+      )}
       <form action={publier} className="bg-white border border-gray-200 rounded-xl p-5 grid gap-4">
         <input type="hidden" name="gabarit" value={gabarit} />
         <input type="hidden" name="theme" value={theme} />
@@ -299,6 +322,7 @@ export default function Formulaire({
           </p>
         </div>
       </form>
+      </div>
 
       <div className="bg-white border border-gray-200 rounded-xl p-4 md:sticky md:top-4">
         <div className="flex items-center justify-between mb-3">

@@ -105,6 +105,35 @@ export async function publierImport(formData: FormData) {
 }
 
 /**
+ * Ajouter un plat à la carte sans quitter le composeur de menu : il est
+ * enregistré dans la carte de la marque (la même que l'écran Ma marque) et
+ * réapparaît donc dans tous les menus des semaines suivantes.
+ */
+export async function ajouterPlat(formData: FormData) {
+  const nom = String(formData.get("nouveau_nom") ?? "").trim();
+  const prix = String(formData.get("nouveau_prix") ?? "").replace(",", ".").replace("€", "").trim();
+  if (!nom) redirect("/stories?g=menu&err=Indiquez%20le%20nom%20du%20plat");
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: brands } = await supabase.from("brands").select("id").limit(1);
+  const brandId = brands?.[0]?.id as string | undefined;
+  if (!brandId) redirect("/stories?g=menu&err=Marque%20introuvable");
+
+  const cents = prix ? Math.round(parseFloat(prix) * 100) : null;
+  const { error } = await supabase
+    .from("products")
+    .insert({ brand_id: brandId, name: nom, price_cents: Number.isFinite(cents) ? cents : null });
+  if (error) redirect(`/stories?g=menu&err=${encodeURIComponent(error.message)}`);
+  revalidatePath("/stories");
+  revalidatePath("/marque");
+  redirect(`/stories?g=menu&ok=${encodeURIComponent(`« ${nom} » ajouté à votre carte`)}`);
+}
+
+/**
  * Une story de gabarit part comme n'importe quelle photo : on fabrique l'image,
  * on la dépose au stockage, puis on la publie tout de suite ou à l'heure dite.
  */

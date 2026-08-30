@@ -7,7 +7,7 @@ import { GABARITS, type Gabarit } from "@/lib/gabarits";
 import Nav from "../nav";
 import Formulaire from "./formulaire";
 import Importeur from "./importeur";
-import { publierGabarit, publierImport } from "./actions";
+import { ajouterPlat, publierGabarit, publierImport } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -156,6 +156,7 @@ export default async function StoriesPage({
             themes={themes}
             defautQuand={defautQuand}
             publier={publierGabarit}
+            ajouterPlat={ajouterPlat}
           />
         )}
 
