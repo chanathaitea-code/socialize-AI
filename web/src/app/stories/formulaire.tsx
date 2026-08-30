@@ -11,6 +11,7 @@ const LIBELLE: Record<string, Record<string, string>> = {
   avis: { texte: "L’avis, mot pour mot", auteur: "Signé (prénom, ou « un client »)" },
   coulisses: { titre: "Titre", sous: "Ce qu’on voit sur la photo" },
   rebours: { titre: "Le gros texte", sous: "La précision en dessous", lieu: "Où et à quelle heure" },
+  menu: { titre: "Titre du menu", sous: "La semaine, le lieu, une précision" },
 };
 
 const EXEMPLE: Record<string, Record<string, string>> = {
@@ -18,6 +19,7 @@ const EXEMPLE: Record<string, Record<string, string>> = {
   avis: { texte: "Le meilleur pad thaï que j'ai mangé en région parisienne, et l'accueil est adorable.", auteur: "Julie, Montigny" },
   coulisses: { titre: "6h du matin", sous: "On découpe, on marine, on prépare les sauces avant l'ouverture." },
   rebours: { titre: "DANS 1H", sous: "Le camion ouvre", lieu: "Place des Nymphes · 11h30-14h" },
+  menu: { titre: "Menu de la semaine", sous: "Du 1er au 5 septembre · Place des Nymphes" },
 };
 
 export default function Formulaire({
@@ -50,7 +52,10 @@ export default function Formulaire({
     lieu: initial?.lieu ?? (gabarit === "rebours" ? lieuDuJour : ""),
   });
   const [theme, setTheme] = useState("vert");
-  const [media, setMedia] = useState(photos[0]?.chemin ?? "");
+  // Le menu se suffit à lui-même : pas de photo d'office, elle reste possible.
+  const [media, setMedia] = useState(gabarit === "menu" ? "" : photos[0]?.chemin ?? "");
+  // Menu de la semaine : les plats cochés dans la carte, dans l'ordre du clic.
+  const [coches, setCoches] = useState<string[]>([]);
   // L'aperçu ne se recalcule pas à chaque frappe : on le fige, et il se
   // rafraîchit quand on quitte un champ ou qu'on change de thème ou de photo.
   const [vu, setVu] = useState(0);
@@ -58,9 +63,15 @@ export default function Formulaire({
   const utilise = GABARITS[gabarit].champs;
   const avecPhoto = utilise.includes("photo");
 
+  const platsChoisis = coches
+    .map((nom) => plats.find((p) => p.nom === nom))
+    .filter((p): p is Plat => !!p);
+  const platsJson = gabarit === "menu" && platsChoisis.length ? JSON.stringify(platsChoisis) : "";
+
   const parametres = new URLSearchParams({ g: gabarit, theme });
   for (const [k, v] of Object.entries(champs)) if (v) parametres.set(k, v);
   if (avecPhoto && media) parametres.set("media", media);
+  if (platsJson) parametres.set("plats", platsJson);
   parametres.set("v", String(vu));
   const apercu = `/stories/image?${parametres.toString()}`;
   const telechargement = `${apercu}&dl=1`;
@@ -73,6 +84,44 @@ export default function Formulaire({
         <input type="hidden" name="gabarit" value={gabarit} />
         <input type="hidden" name="theme" value={theme} />
         {avecPhoto && <input type="hidden" name="media" value={media} />}
+        {gabarit === "menu" && <input type="hidden" name="plats" value={platsJson} />}
+
+        {gabarit === "menu" && (
+          <div className="text-sm">
+            <span className="block font-semibold text-[#12211c] mb-1">Composer depuis votre carte</span>
+            <p className="text-xs text-gray-500 mb-2">
+              Cochez les plats de la semaine : le visuel se compose tout seul, avec les prix de la carte. Six à huit
+              plats, c&apos;est l&apos;idéal.
+            </p>
+            {plats.length === 0 ? (
+              <p className="text-xs text-gray-500">
+                Votre carte est vide : les plats se saisissent sur l&apos;écran Ma marque.
+              </p>
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-1.5">
+                {plats.map((p) => (
+                  <label key={p.nom} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={coches.includes(p.nom)}
+                      onChange={(e) => {
+                        setCoches((c) => (e.target.checked ? [...c, p.nom] : c.filter((n) => n !== p.nom)));
+                        setVu((v) => v + 1);
+                      }}
+                      className="w-4 h-4 accent-[#0f6b53]"
+                    />
+                    <span className="truncate">
+                      {p.nom} {p.prix && <span className="text-gray-400">· {p.prix}</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-gray-400 mt-2">
+              La photo choisie plus bas devient le fond du menu, assombrie pour que tout reste lisible.
+            </p>
+          </div>
+        )}
 
         {gabarit === "plat" && plats.length > 0 && (
           <label className="text-sm">
@@ -167,6 +216,20 @@ export default function Formulaire({
               </p>
             ) : (
               <div className="flex gap-2 flex-wrap">
+                {gabarit === "menu" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMedia("");
+                      setVu((v) => v + 1);
+                    }}
+                    className={`w-14 h-14 rounded-lg border-2 text-[10px] text-gray-500 bg-white ${
+                      media === "" ? "border-[#0f6b53]" : "border-gray-200"
+                    }`}
+                  >
+                    sans
+                  </button>
+                )}
                 {photos.map((p) => (
                   <button
                     key={p.chemin}

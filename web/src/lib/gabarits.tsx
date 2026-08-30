@@ -12,7 +12,7 @@ import { STORY_H, STORY_L } from "./story-image";
 const L = STORY_L;
 const H = STORY_H;
 
-export type Gabarit = "plat" | "avis" | "coulisses" | "rebours";
+export type Gabarit = "plat" | "avis" | "coulisses" | "rebours" | "menu";
 
 export const GABARITS: Record<
   Gabarit,
@@ -42,6 +42,12 @@ export const GABARITS: Record<
     champs: ["titre", "sous", "lieu", "photo"],
     conseil: "À poster une heure avant le service, quand les gens décident où déjeuner.",
   },
+  menu: {
+    nom: "Menu de la semaine",
+    quoi: "Cochez vos plats : le menu se redessine entier au format story, comme une ardoise. Une photo choisie devient le fond.",
+    champs: ["titre", "sous", "photo"],
+    conseil: "Un menu court se lit mieux : six à huit plats maximum, les autres attendront la semaine prochaine.",
+  },
 };
 
 export type ChampsGabarit = {
@@ -53,6 +59,8 @@ export type ChampsGabarit = {
   auteur?: string;
   lieu?: string;
   photoUrl?: string | null;
+  /** Menu de la semaine : les plats cochés dans la carte. */
+  menuPlats?: { nom: string; prix: string }[];
 };
 
 export type Identite = { nom: string; compte: string; site: string };
@@ -303,6 +311,134 @@ function reboursElement(theme: Theme, c: ChampsGabarit) {
   );
 }
 
+/**
+ * Menu de la semaine : un vrai menu redessiné plein format 9:16, dans l'esprit
+ * d'une ardoise de food truck — bandeau noir au nom de la marque, plats en
+ * cartes avec leur pastille de prix, répartis sur toute la hauteur. Une photo
+ * choisie devient le fond, assombri pour que le menu reste lisible.
+ */
+function menuElement(theme: Theme, c: ChampsGabarit) {
+  const plats = (c.menuPlats ?? []).slice(0, 12);
+  const n = Math.max(plats.length, 1);
+  // Toute la hauteur est pour les plats : plus il y en a, plus on resserre.
+  const taille = n > 9 ? 44 : n > 6 ? 52 : 60;
+  const cartePad = n > 9 ? "20px 36px" : n > 6 ? "26px 40px" : "34px 44px";
+
+  return (
+    <div style={{ ...cadre(theme), position: "relative" }}>
+      {c.photoUrl && (
+        <div style={{ position: "absolute", top: 0, left: 0, display: "flex", width: L, height: H }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={c.photoUrl} alt="" width={L} height={H} style={{ objectFit: "cover" }} />
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              display: "flex",
+              width: L,
+              height: H,
+              background: "rgba(6, 22, 18, 0.82)",
+            }}
+          />
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", width: L, height: H }}>
+        {/* Le bandeau d'enseigne, comme sur une ardoise */}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "72px 56px 0" }}>
+          <div
+            style={{
+              display: "flex",
+              background: "#111",
+              color: "#fff",
+              fontWeight: 800,
+              fontSize: 72,
+              letterSpacing: 2,
+              borderRadius: 24,
+              padding: "22px 60px",
+              border: "3px solid rgba(255,255,255,0.35)",
+            }}
+          >
+            {(ident(c).nom || "Menu").toUpperCase()}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              background: theme.accent,
+              color: "#111",
+              fontWeight: 800,
+              fontSize: 40,
+              borderRadius: 999,
+              padding: "12px 40px",
+              marginTop: -8,
+            }}
+          >
+            {(c.titre ?? "Menu de la semaine").toUpperCase()}
+          </div>
+          {c.sous && (
+            <div style={{ display: "flex", fontSize: 36, opacity: 0.85, marginTop: 22, lineHeight: 1.3, textAlign: "center" }}>
+              {c.sous}
+            </div>
+          )}
+        </div>
+
+        {/* Les plats, en cartes, répartis sur toute la hauteur restante */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            flex: 1,
+            justifyContent: plats.length ? "space-around" : "center",
+            padding: "30px 56px 10px",
+          }}
+        >
+          {plats.map((p, i) => (
+            <div
+              key={`${p.nom}-${i}`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 24,
+                background: "rgba(255,255,255,0.10)",
+                border: "2px solid rgba(255,255,255,0.14)",
+                borderRadius: 26,
+                padding: cartePad,
+              }}
+            >
+              <div style={{ display: "flex", fontWeight: 800, fontSize: taille, lineHeight: 1.1 }}>{p.nom}</div>
+              {p.prix && (
+                <div
+                  style={{
+                    display: "flex",
+                    background: theme.accent,
+                    color: "#111",
+                    fontWeight: 800,
+                    fontSize: Math.round(taille * 0.8),
+                    borderRadius: 16,
+                    padding: "8px 26px",
+                    flexShrink: 0,
+                  }}
+                >
+                  {p.prix}
+                </div>
+              )}
+            </div>
+          ))}
+          {plats.length === 0 && (
+            <div style={{ display: "flex", fontSize: 44, opacity: 0.75, lineHeight: 1.4, textAlign: "center" }}>
+              Cochez les plats de la semaine dans votre carte : le menu se dessine tout seul, au format story.
+            </div>
+          )}
+        </div>
+
+        {pied(ident(c))}
+      </div>
+    </div>
+  );
+}
+
 /** Point d'entrée unique : un gabarit, un thème, des champs, un visuel. */
 export function gabaritElement(gabarit: Gabarit, theme: Theme, champs: ChampsGabarit) {
   switch (gabarit) {
@@ -312,6 +448,8 @@ export function gabaritElement(gabarit: Gabarit, theme: Theme, champs: ChampsGab
       return coulissesElement(theme, champs);
     case "rebours":
       return reboursElement(theme, champs);
+    case "menu":
+      return menuElement(theme, champs);
     default:
       return platElement(theme, champs);
   }
@@ -326,6 +464,10 @@ export function legendeGabarit(gabarit: Gabarit, c: ChampsGabarit): string {
       return `${c.titre ?? "Dans le camion"}${c.sous ? `\n\n${c.sous}` : ""}`;
     case "rebours":
       return `${c.titre ?? "C'est bientôt"}${c.sous ? ` · ${c.sous}` : ""}${c.lieu ? `\n📍 ${c.lieu}` : ""}\n\nOn vous attend 🍜`;
+    case "menu":
+      return `${c.titre ?? "Menu de la semaine"}${c.sous ? ` · ${c.sous}` : ""}${
+        c.menuPlats?.length ? `\n\n${c.menuPlats.map((p) => `• ${p.nom}${p.prix ? ` — ${p.prix}` : ""}`).join("\n")}` : ""
+      }\n\nBon appétit 🍜`;
     default:
       return `${c.titre ?? "Notre plat du jour"}${c.prix ? ` · ${c.prix}` : ""}${c.sous ? `\n\n${c.sous}` : ""}`;
   }

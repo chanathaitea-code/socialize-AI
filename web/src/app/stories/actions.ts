@@ -120,6 +120,15 @@ export async function publierGabarit(formData: FormData) {
     formData.get("facebook") === "on" ? "facebook" : null,
   ].filter(Boolean) as string[];
 
+  // Menu de la semaine : les plats cochés arrivent en JSON depuis le formulaire.
+  let menuPlats: { nom: string; prix: string }[] | undefined;
+  try {
+    const brut = (formData.get("plats") as string) || "";
+    if (brut) menuPlats = JSON.parse(brut);
+  } catch {
+    menuPlats = undefined;
+  }
+
   const champs = {
     titre: (formData.get("titre") as string) || undefined,
     sous: (formData.get("sous") as string) || undefined,
@@ -127,11 +136,14 @@ export async function publierGabarit(formData: FormData) {
     texte: (formData.get("texte") as string) || undefined,
     auteur: (formData.get("auteur") as string) || undefined,
     lieu: (formData.get("lieu") as string) || undefined,
+    menuPlats,
   };
 
   const retour = (p: string) => redirect(`/stories?g=${gabarit}&${p}`);
   if (!cibles.length) retour("err=Choisissez%20au%20moins%20un%20r%C3%A9seau");
   if (gabarit === "avis" && !champs.texte) retour("err=Recopiez%20l%27avis%20avant%20de%20publier");
+  if (gabarit === "menu" && !menuPlats?.length)
+    retour("err=Cochez%20d%27abord%20les%20plats%20de%20la%20semaine");
 
   const supabase = await supabaseServer();
   const {

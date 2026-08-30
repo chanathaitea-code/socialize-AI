@@ -39,6 +39,14 @@ export async function GET(req: NextRequest) {
     const theme = tous[sp.get("theme") ?? "vert"] ?? tous.vert;
 
     const photoUrl = media ? supabase.storage.from("media").getPublicUrl(media).data.publicUrl : null;
+    // Menu de la semaine : les plats cochés voyagent en JSON dans l'adresse.
+    let menuPlats: { nom: string; prix: string }[] | undefined;
+    try {
+      const brut = sp.get("plats");
+      if (brut) menuPlats = JSON.parse(brut);
+    } catch {
+      menuPlats = undefined;
+    }
     const champs = {
       identite: await identite(supabase),
       titre: sp.get("titre") ?? undefined,
@@ -48,6 +56,7 @@ export async function GET(req: NextRequest) {
       auteur: sp.get("auteur") ?? undefined,
       lieu: sp.get("lieu") ?? undefined,
       photoUrl,
+      menuPlats,
     };
 
     const [regular, extrabold] = await Promise.all([

@@ -12,7 +12,7 @@ import { publierGabarit, publierImport } from "./actions";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const ORDRE: Gabarit[] = ["plat", "avis", "coulisses", "rebours"];
+const ORDRE: Gabarit[] = ["menu", "plat", "avis", "coulisses", "rebours"];
 
 /** Aujourd'hui à Paris, au format AAAA-MM-JJ. */
 function aujourdhuiParis(): string {
@@ -41,7 +41,7 @@ export default async function StoriesPage({
 }) {
   const { g, err, ok, ...pre } = await searchParams;
   const enImport = g === "import";
-  const gabarit = (ORDRE.includes(g as Gabarit) ? g : "plat") as Gabarit;
+  const gabarit = (ORDRE.includes(g as Gabarit) ? g : "menu") as Gabarit;
 
   const supabase = await supabaseServer();
   const {
